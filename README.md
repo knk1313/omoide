@@ -71,6 +71,7 @@ python3 -m venv .venv
 .venv/bin/python main.py join --select collection_export/001-1,collection_export/002-3
 
 # Mac のブラウザーで「始める」画面を開き、そこから共有を始める（単体アプリをダブルクリックしたときと同じ）
+# 「始める」画面も web/ の画面なので、先にビルドしておく: cd web && npm run build
 .venv/bin/python main.py launch
 
 # 同じ Wi-Fi のスマホから操作するサーバーを、ターミナルだけで起動する (先に画面をビルドしておく: cd web && npm run build)
@@ -109,7 +110,9 @@ python3 -m venv .venv
 ├── main.py          # CLI の入口
 ├── setlog_join/     # 動画の解析・切り出し (Python)
 ├── tests/           # Python のテスト
-├── web/             # スマホ向け UI (Vite + React + TypeScript + Tailwind CSS)
+├── web/             # スマホ向け UI と Mac の「始める」画面 (Vite + React + TypeScript + Tailwind CSS)
+├── packaging/       # 単体アプリを作るスクリプト
+├── docs/            # 開発用のドキュメント
 ├── input/           # 入力動画を置く
 └── output/          # 書き出し先
 ```
