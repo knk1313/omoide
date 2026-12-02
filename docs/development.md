@@ -59,16 +59,17 @@ Pythonのテストは標準ライブラリの`unittest`で書く。テストだ�
 
 ## CI
 
-GitHub Actionsが、pushとPRのたびに次の二つのワークフローを実行する。それぞれ、関係するファイルが変わったときだけ動く。
+GitHub Actionsが、pushとPRのたびに次のワークフローを実行する。それぞれ、関係するファイルが変わったときだけ動く。
 
 | ワークフロー | 実行する内容 | 動く条件 |
 | --- | --- | --- |
 | `.github/workflows/python.yml` | FFmpegを入れ、`.python-version`のPythonで`tests/`の`unittest`を実行する | `setlog_join/`、`tests/`、`main.py`、`requirements.txt`、`requirements-dev.txt`、`.python-version`の変更 |
-| `.github/workflows/web.yml` | `web/`で`npm run check`と`npm run build`を実行する | `web/`の変更 |
+| `.github/workflows/web.yml` | `web/`で`npm run check`と`npm run build`を実行する。別のジョブで、Playwrightの`npm run test:e2e`を実行する | `web/`の変更 |
+| `.github/workflows/release.yml` | 3つのOSで単体アプリを作り、`packaging/smoke_test.py`で動くか確かめる。`v`で始まるタグのpushでは、zipをReleasesに置く | `packaging/`、`requirements.txt`、`requirements-build.txt`、`setlog_join/runtime.py`、`setlog_join/cli.py`の変更を含むPR、`v`で始まるタグのpush、手動での実行 |
 
-- どちらも、ワークフロー自身のファイルを変えたときにも動く
-- `docs/`やREADMEだけの変更では、どちらも動かない
-- `web/node_modules`はキャッシュし、`package-lock.json`と`.nvmrc`が変わったときだけ`npm ci`を実行する
+- どれも、ワークフロー自身のファイルを変えたときにも動く
+- `docs/`やREADMEだけの変更では、どれも動かない
+- `web/node_modules`はキャッシュし、`package-lock.json`と`.nvmrc`が変わったときだけ`npm ci`を実行する。E2Eで使うPlaywrightのブラウザーも、Playwrightの版ごとにキャッシュする
 - PRに続けてpushしたときは、前の実行を止める。`main`へのpushは止めない
 - 新しいPythonのファイルやフォルダを足したときは、`python.yml`の`paths`に加える
 - Pythonのバージョンを変えるときは`.python-version`を書き換える
