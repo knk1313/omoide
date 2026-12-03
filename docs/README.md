@@ -15,6 +15,7 @@
 | [api.md](api.md) | サーバーのAPIの一覧 |
 | [errors.md](errors.md) | エラー処理の方針 |
 | [mobile-ui.md](mobile-ui.md) | スマホ向けUIと動画再生の方針 |
+| [distribution.md](distribution.md) | 配布の方法と、選んだ理由 |
 
 ## 書き方の方針
 
