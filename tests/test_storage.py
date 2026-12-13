@@ -80,6 +80,20 @@ class ValidateTest(AppModeTestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(StorageError, reason):
                 storage.validate(request, now)
 
+    def test_rejects_folders_inside_the_current_ones(self):
+        now = storage.current()
+        cases = {
+            # 同じ種類の中: 移すときに、新しいフォルダ自身を自分の中へ移そうとして失敗する
+            "same kind": {**now.to_json(), "input": str(now.input / "sub")},
+            # 別の種類の中: 動画が、完成版のフォルダと一緒に新しい完成版のフォルダへ移ってしまう
+            "other kind": {**now.to_json(), "input": str(now.output / "in"), "output": str(self.root / "out")},
+            # 入れ替え: 今の完成版のフォルダを、そのまま動画の保存先にする
+            "swap": {**now.to_json(), "input": str(now.output), "output": str(now.input)},
+        }
+        for name, request in cases.items():
+            with self.subTest(name=name), self.assertRaisesRegex(StorageError, "その中には置けません"):
+                storage.validate(request, now)
+
     def test_unchanged_folders_may_contain_files(self):
         now = storage.current()
         now.input.mkdir()
