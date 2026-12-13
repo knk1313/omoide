@@ -179,6 +179,14 @@ def validate(new: dict[str, str], now: Storage) -> Storage:
         if path == old[key]:
             continue
         label = LABELS[key]
+        # 次の起動では今のフォルダの中身を新しいフォルダへ移す。新しいフォルダが今のフォルダの中にあると、
+        # 新しいフォルダ自身を移そうとして毎回の起動が失敗するか、別の種類のフォルダへ一緒に移ってしまう
+        for other, now_path in old.items():
+            if _inside(path, now_path):
+                raise StorageError(
+                    f"{label}の保存先は、今の{LABELS[other]}の保存先「{now_path}」と同じフォルダや、その中には置けません。"
+                    "別のフォルダを選んでください"
+                )
         if path.exists() and not path.is_dir():
             raise StorageError(f"{label}の保存先「{path}」はファイルです。フォルダを選んでください")
         if path.is_dir() and any(p.name not in KEEP for p in path.iterdir()):

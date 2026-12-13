@@ -37,6 +37,13 @@ class UploadPathTest(unittest.TestCase):
         (self.folder / "trip-2.mp4").write_bytes(b"x")
         self.assertEqual(upload_path("trip.MOV", self.folder).name, "trip-3.mov")
 
+    def test_does_not_reuse_a_name_being_uploaded(self):
+        # 送っている途中の作りかけも使用済みにして、同じ名前を同時に送った 2 本が同じファイルに書かないようにする
+        (self.folder / "trip.mp4.part").write_bytes(b"x")
+        self.assertEqual(upload_path("trip.mov", self.folder).name, "trip-2.mov")
+        (self.folder / "notes.txt.part").write_bytes(b"x")
+        self.assertEqual(upload_path("notes.mp4", self.folder).name, "notes.mp4")
+
     def test_rejects_other_files(self):
         for name in ("photo.jpg", "movie", ""):
             with self.subTest(name=name), self.assertRaises(UploadError) as ctx:
@@ -68,6 +75,17 @@ class SaveUploadTest(unittest.TestCase):
         with self.assertRaises(UploadError):
             self.save(2, b"abc")
         self.assertEqual(list(self.dest.parent.glob("*")), [])
+
+    def test_does_not_touch_a_part_file_used_by_another_upload(self):
+        self.dest.parent.mkdir(parents=True)
+        part = self.dest.with_name(self.dest.name + ".part")
+        part.write_bytes(b"other")
+        with self.assertRaises(UploadError) as ctx:
+            self.save(3, b"abc")
+        self.assertEqual(ctx.exception.status, 409)
+        # ほかの取り込みの作りかけを、切り詰めも消しもしない
+        self.assertEqual(part.read_bytes(), b"other")
+        self.assertFalse(self.dest.exists())
 
     def test_rejects_unknown_or_too_large_sizes(self):
         for size, status in ((None, 411), (MAX_UPLOAD_BYTES + 1, 413)):

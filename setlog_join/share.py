@@ -3,7 +3,7 @@
 import sys
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -96,8 +96,10 @@ def prepare(
     # スマホから取り込んだ動画も、入力フォルダに置く（次に起動したときも読み込まれる）
     workspace = Workspace(scans, store.project, store.thumbnails, store.clips)
     jobs = JobManager(workspace, store.previews, store.output)
+    # 「すべてのデータを消す」と使用量の表示が、--input で指定した、実際に配信している入力フォルダを見るようにする
     app = create_app(
-        workspace, auth, jobs=jobs, upload_dir=folder, analyze=partial(analyze_video, cache_dir=store.cache), storage=store,
+        workspace, auth, jobs=jobs, upload_dir=folder, analyze=partial(analyze_video, cache_dir=store.cache),
+        storage=replace(store, input=folder),
     )
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     expiry = threading.Timer(lifetime, lambda: setattr(server, "should_exit", True))
