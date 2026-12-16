@@ -22,12 +22,13 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent / "build" / "ffmpeg"
 
-# Windows・Linux: BtbN/FFmpeg-Builds の 9.0 系の GPL 版（静的リンク）。毎日作り直されるので、同じ 9.0 系の最新を使う
+# Windows・Linux: BtbN/FFmpeg-Builds の 9.1 系の GPL 版（静的リンク）。毎日作り直されるので、同じ 9.1 系の最新を使う。
+# BtbN は新しい系列が出ると古い系列の配布をやめるので、取得できなくなったら、ここの系列を上げる
 BTBN_RELEASE = "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
 BTBN_ASSETS = {
-    ("Windows", "AMD64"): "ffmpeg-n9.0-latest-win64-gpl-9.0.zip",
-    ("Linux", "x86_64"): "ffmpeg-n9.0-latest-linux64-gpl-9.0.tar.xz",
-    ("Linux", "aarch64"): "ffmpeg-n9.0-latest-linuxarm64-gpl-9.0.tar.xz",
+    ("Windows", "AMD64"): "ffmpeg-n9.1-latest-win64-gpl-9.1.zip",
+    ("Linux", "x86_64"): "ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz",
+    ("Linux", "aarch64"): "ffmpeg-n9.1-latest-linuxarm64-gpl-9.1.tar.xz",
 }
 # macOS（Apple Silicon）: Martin Riedl 氏の静的ビルド。URL に版が入っているので、この版に固定する
 MAC_BASE = "https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2"
@@ -62,7 +63,9 @@ def fetch_btbn(asset: str) -> str:
     release = json.loads(download(BTBN_RELEASE))
     urls = {a["name"]: a["browser_download_url"] for a in release["assets"]}
     checksums = download(urls["checksums.sha256"]).decode()
-    expected = next(line.split()[0] for line in checksums.splitlines() if line.rstrip().endswith(asset))
+    expected = next((line.split()[0] for line in checksums.splitlines() if line.rstrip().endswith(asset)), None)
+    if expected is None or asset not in urls:
+        sys.exit(f"BtbN/FFmpeg-Builds の latest に {asset} がありません。配布をやめた系列なら、BTBN_ASSETS の系列を上げてください")
     data = download(urls[asset])
     verify(data, expected, asset)
     wanted = {executable(t) for t in TOOLS} | {"LICENSE.txt"}
@@ -77,10 +80,10 @@ def fetch_btbn(asset: str) -> str:
                 if member.isfile() and Path(member.name).name in wanted:
                     place(Path(member.name).name, archive.extractfile(member).read())
     return (
-        f"FFmpeg 9.0 系（GPL 版、静的リンク）: {asset}\n"
+        f"FFmpeg 9.1 系（GPL 版、静的リンク）: {asset}\n"
         "ビルド: https://github.com/BtbN/FFmpeg-Builds （ビルドの手順とスクリプト）\n"
         f"取得元: {urls[asset]}\n"
-        "FFmpeg のソース: https://git.ffmpeg.org/ffmpeg.git の release/9.0 ブランチ（https://ffmpeg.org/download.html）\n"
+        "FFmpeg のソース: https://git.ffmpeg.org/ffmpeg.git の release/9.1 ブランチ（https://ffmpeg.org/download.html）\n"
     )
 
 

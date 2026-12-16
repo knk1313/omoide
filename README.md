@@ -134,4 +134,12 @@ python3 -m venv .venv
 .venv/bin/python packaging/smoke_test.py packaging/dist/omoide
 ```
 
+手元のMacで作ったアプリには、ダウンロードしたファイルに付く印がないので、`xattr`の手順なしで開ける。自分のMacで使うときは、作ったアプリを「アプリケーション」フォルダへ入れる。新しい版を作ったときも、同じコマンドで置き換える。
+
+```bash
+ditto packaging/dist/omoide/omoide.app /Applications/omoide.app
+```
+
+配布の方法を選んだ理由は、[docs/distribution.md](docs/distribution.md)に書いた。
+
 `web/`のUIは、デジタル庁デザインシステム（DADS）に準拠したテンプレート[workspace-ui-template-dads](https://github.com/knk1313/workspace-ui-template-dads)のコミット`5aa8852`（0.4.0）に基づく。開発方法は[web/README.md](web/README.md)を参照。
