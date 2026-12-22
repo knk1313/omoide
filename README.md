@@ -134,10 +134,10 @@ python3 -m venv .venv
 .venv/bin/python packaging/smoke_test.py packaging/dist/omoide
 ```
 
-手元のMacで作ったアプリには、ダウンロードしたファイルに付く印がないので、`xattr`の手順なしで開ける。自分のMacで使うときは、作ったアプリを「アプリケーション」フォルダへ入れる。新しい版を作ったときも、同じコマンドで置き換える。
+手元のMacで作ったアプリには、ダウンロードしたファイルに付く印がないので、`xattr`の手順なしで開ける。自分のMacで使うときは、作ったアプリを「アプリケーション」フォルダへ入れる。新しい版に置き換えるときは、omoideを終了してから、同じコマンドを実行する。`ditto`だけでは前の版のファイルがアプリの中に残るので、先に古いアプリを消す（動画と設定はアプリの外にあるので消えない）。
 
 ```bash
-ditto packaging/dist/omoide/omoide.app /Applications/omoide.app
+rm -rf /Applications/omoide.app && ditto packaging/dist/omoide/omoide.app /Applications/omoide.app
 ```
 
 配布の方法を選んだ理由は、[docs/distribution.md](docs/distribution.md)に書いた。
