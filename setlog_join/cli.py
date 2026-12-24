@@ -323,7 +323,11 @@ def _load_videos(folder: Path) -> list[VideoInfo] | None:
     if not folder.is_dir():
         _fail(f"入力フォルダがありません: {folder}")
         return None
-    videos = find_videos(folder)
+    try:
+        videos = find_videos(folder)
+    except ValueError as e:
+        _fail(str(e))
+        return None
     if not videos:
         _fail(f"{folder} に MP4 / MOV の動画がありません。")
         return None

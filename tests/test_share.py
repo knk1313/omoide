@@ -1,3 +1,7 @@
+import contextlib
+import io
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +35,26 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(kwargs["storage"].input, folder)
         self.assertEqual(kwargs["storage"].output, store.output)
         self.assertEqual(kwargs["storage"].work, store.work)
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "ffmpeg が必要")
+    def test_skips_unreadable_videos_and_shares_the_rest(self):
+        store = default_storage(self.root)
+        store.input.mkdir()
+        good = store.input / "good.mp4"
+        # Setlog の書き出しのように、黒い背景に 3 段のカードを並べる
+        cards = ",".join(f"drawbox=x=8:y={y}:w=224:h=96:color=gray:t=fill,drawbox=x=40:y={y + 20}:w=90:h=60:color=white:t=fill"
+                         for y in (8, 112, 216))
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=240x320:r=30:d=2", "-vf", cards,
+                        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(good)], check=True)
+        # コピーの途中で切れた動画（目次だけ届いたもの、先頭だけのもの）
+        data = good.read_bytes()
+        (store.input / "header-only.mp4").write_bytes(data[:data.find(b"mdat") + 8])
+        (store.input / "broken.mp4").write_bytes(b"not a video")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            shared = share.prepare("password", 60, store, store.input, host="127.0.0.1", report=lambda message: None)
+        self.assertEqual((shared.videos, shared.panels), (1, 3))
+        self.assertIn("broken.mp4 は読み飛ばします", err.getvalue())
+        self.assertIn("header-only.mp4 は読み飛ばします", err.getvalue())
 
 
 if __name__ == "__main__":
