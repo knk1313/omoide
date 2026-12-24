@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .cache import CACHE_DIR, load_or_scan
+from .cache import CACHE_DIR, file_stamp, load_or_scan
 from .join import FULL_QUALITY, PREVIEW_QUALITY, Segment, SelectionError, join_segments
-from .probe import probe
+from .probe import VideoInfo, probe
 from .scan import VideoScan
 from .workspace import Workspace
 
@@ -91,7 +91,7 @@ class Job:
     def to_json(self) -> dict:
         url = None
         if self.status == "done":
-            url = f"/media/preview?v={self.id}" if self.kind == "preview" else "/download/output"
+            url = f"/media/preview?v={self.id}" if self.kind == "preview" else f"/download/output/{self.id}"
         return {
             "id": self.id, "kind": self.kind, "status": self.status,
             "progress": round(self.progress, 3), "error": self.error, "url": url, "result": self.result,
@@ -149,11 +149,20 @@ class JobManager:
             if kind == "preview":
                 path = directory / f"preview-{signature[:16]}.mp4"
             else:
-                path = directory / f"omoide-{datetime.now():%Y%m%d-%H%M%S}.mp4"
+                path = self._export_path(directory)
             job = Job(id=secrets.token_urlsafe(8), kind=kind, signature=signature, path=path)
             self._jobs[job.id] = job
         self._executor.submit(self._run, job, segments, speed)
         return job
+
+    def _export_path(self, directory: Path) -> Path:
+        """完成版のファイル名。同じ秒に別の完成版を作り始めたら番号を付け、上書きしない。"""
+        stem = f"omoide-{datetime.now():%Y%m%d-%H%M%S}"
+        taken = {job.path for job in self._jobs.values()}
+        path, n = directory / f"{stem}.mp4", 2
+        while path in taken:
+            path, n = directory / f"{stem}-{n}.mp4", n + 1
+        return path
 
     def start_analysis(self, path: Path, analyze: "Analyzer") -> Job:
         """取り込んだ動画を解析し、終わったら選べるパネルに加える。読み取れなければ動画を消して理由を返す。"""
@@ -219,6 +228,13 @@ class JobManager:
                 return job
         return None
 
+    def finished_export(self, job_id: str) -> Job:
+        """作り終えた完成版。無い・作っている途中・ファイルが消えているなら KeyError。"""
+        job = self._jobs[job_id]
+        if job.kind != "export" or job.status != "done" or not job.path.exists():
+            raise KeyError(job_id)
+        return job
+
     def clear_temporary(self) -> None:
         """プレビューとパネル単体の動画を消す。完成版 (output/) は消さない。"""
         with self._lock:
@@ -256,9 +272,20 @@ class JobManager:
 
 
 def _signature(kind: str, segments: list[Segment], speed: float) -> str:
+    # 動画を消して同じ名前の別の動画を取り込んだとき、前の動画で作ったものを使い回さないよう、ファイルの違いも含める
+    infos = {s.info.path: s.info for s in segments}
+    stamps = {path: _stamp(info) for path, info in infos.items()}
     parts = [
-        [str(s.info.path), s.clip.index, s.panel.position, round(s.clip.start, 3), round(s.clip.end, 3)]
+        [str(s.info.path), stamps[s.info.path], s.clip.index, s.panel.position, round(s.clip.start, 3), round(s.clip.end, 3)]
         for s in segments
     ]
     payload = json.dumps({"kind": kind, "speed": speed, "parts": parts})
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _stamp(info: VideoInfo) -> dict[str, int] | None:
+    try:
+        return file_stamp(info)
+    except OSError:
+        # 動画が手元で消されている。生成を始めてから、失敗として知らせる
+        return None

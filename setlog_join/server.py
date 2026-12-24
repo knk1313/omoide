@@ -292,11 +292,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="プレビューがまだありません")
         return FileResponse(job.path, media_type="video/mp4")
 
-    @app.get("/download/output")
-    def download(name: str | None = None) -> FileResponse:
-        job = jobs.latest_done("export")
-        if job is None:
-            raise HTTPException(status_code=404, detail="完成版がまだありません")
+    @app.get("/download/output/{job_id}")
+    def download(job_id: str, name: str | None = None) -> FileResponse:
+        # 最新のものではなく、画面で作った完成版を返す。後から別の選択で作った完成版と取り違えないため
+        try:
+            job = jobs.finished_export(job_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="完成版がありません。もう一度作ってください") from None
         # スマホで再生画面ではなく保存に進むよう、添付ファイルとして返す。名前は利用者が決めたものにする
         return FileResponse(job.path, media_type="video/mp4", filename=download_name(name, job.path.stem))
 
