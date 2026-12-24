@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, requestTimeout } from "./client";
+import { api, ApiError, launcherApi, requestTimeout } from "./client";
 
 function respond(status: number, body: unknown) {
     const fetchMock = vi.fn().mockResolvedValue(
@@ -67,6 +67,22 @@ describe("api", () => {
             const error = (await api.project().catch((e: unknown) => e)) as ApiError;
             expect(error.status).toBe(0);
             expect(error.message).toContain("Wi-Fi");
+        } finally {
+            requestTimeout.ms = before;
+        }
+    });
+
+    it("共有の開始は、動画の読み取りに時間がかかっても打ち切らない", async () => {
+        const before = requestTimeout.ms;
+        requestTimeout.ms = 20;
+        const running = { state: "running" };
+        // 打ち切りの時間を過ぎてから応える fetch
+        vi.stubGlobal("fetch", vi.fn((_: string, init: RequestInit) => new Promise((resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+            setTimeout(() => resolve(new Response(JSON.stringify(running))), 100);
+        })));
+        try {
+            await expect(launcherApi.start("secret", "2h")).resolves.toEqual(running);
         } finally {
             requestTimeout.ms = before;
         }

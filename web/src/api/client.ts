@@ -60,10 +60,10 @@ export function uploadVideo(file: File, onProgress: (sent: number) => void): Pro
 /** API の要求を打ち切るまでの時間。Mac がスリープした直後は、応答が返らないまま待たされるため。 */
 export const requestTimeout = { ms: 15_000 };
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, timeoutMs: number | null = requestTimeout.ms): Promise<T> {
     let response: Response;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), requestTimeout.ms);
+    const timer = timeoutMs === null ? undefined : setTimeout(() => controller.abort(), timeoutMs);
     try {
         response = await fetch(path, {
             method,
@@ -129,7 +129,9 @@ export const api = {
 /** Mac のブラウザーの「始める」画面（launcher）の API。Mac の中だけで開く画面から使う。 */
 export const launcherApi = {
     status: () => request<LauncherStatus>("GET", "/launcher/api/status"),
-    start: (password: string, expires: ShareExpiry) => request<LauncherStatus>("POST", "/launcher/api/start", { password, expires }),
+    /** 入力フォルダの動画をすべて読み取ってから応える。初めての動画が多いと何分もかかるので、時間では打ち切らない。 */
+    start: (password: string, expires: ShareExpiry) =>
+        request<LauncherStatus>("POST", "/launcher/api/start", { password, expires }, null),
     stop: () => request<LauncherStatus>("POST", "/launcher/api/stop"),
     quit: () => request<{ status: "ok" }>("POST", "/launcher/api/quit"),
     /** 共有の URL の QR コード（SVG）。共有を始めるたびに変わるので、URL を付けて読み直させる。 */
