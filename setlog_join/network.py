@@ -5,6 +5,7 @@ LAN 内からだけ届くよう、0.0.0.0 ではなく、この Mac の LAN 側�
 
 import ipaddress
 import socket
+import sys
 
 
 class HostError(ValueError):
@@ -45,6 +46,10 @@ def resolve_host(explicit: str | None) -> str:
 
 def port_available(host: str, port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # 共有を止めた後しばらくは、閉じた接続の後始末（TIME_WAIT）がポートに残る。使用中とみなさず、すぐに始め直せるようにする。
+        # サーバー（uvicorn）も同じ設定で待ち受ける。Windows では意味が違い、使用中のポートも空いて見えるので付けない
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((host, port))
         except OSError:
