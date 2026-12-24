@@ -191,6 +191,18 @@ class ClipsApiTest(ServerTestCase):
             "thumbnail_url": "/media/thumbnails/setlog/001-3", "video_url": "/media/clips/setlog/001-3",
         })
 
+    def test_media_urls_work_for_names_with_url_symbols(self):
+        video = self.data_dir / "旅行 #1 100%?.mov"
+        video.write_bytes(b"video")
+        scan = _scan(video)
+        self.workspace.add_scan(scan)
+        folder = self.data_dir / "thumbnails" / video_key(scan.info)
+        folder.mkdir(parents=True)
+        (folder / "001-1.jpg").write_bytes(b"jpeg")
+        clip = next(c for c in self.client.get("/api/clips").json() if c["id"] == "旅行 #1 100%?/001-1")
+        self.assertEqual(self.client.get(clip["thumbnail_url"]).content, b"jpeg")
+        self.assertEqual(clip["video_url"], clip["thumbnail_url"].replace("/thumbnails/", "/clips/"))
+
     def test_toggles_a_clip_and_persists_it(self):
         response = self.client.patch("/api/clips/setlog/001-3", json={"selected": False})
         self.assertEqual(response.status_code, 200)
