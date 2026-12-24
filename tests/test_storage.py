@@ -94,6 +94,28 @@ class ValidateTest(AppModeTestCase):
             with self.subTest(name=name), self.assertRaisesRegex(StorageError, "その中には置けません"):
                 storage.validate(request, now)
 
+    def test_checks_the_free_space_of_each_disk_files_move_to(self):
+        now = storage.current()
+        for folder in (now.input, now.output):
+            folder.mkdir()
+            (folder / "video.mov").write_bytes(b"x" * 100)
+        # 名前が usb で始まるフォルダは、空きの少ない別のディスクとみなす
+        def on_usb(path: Path) -> bool:
+            return path.relative_to(self.root).parts[:1] == ("usb",)
+
+        (self.root / "usb").mkdir()
+        near = {**now.to_json(), "input": str(self.root / "new-in"), "output": str(self.root / "new-out")}
+        far = {**near, "output": str(self.root / "usb" / "out")}
+        with (
+            mock.patch.object(storage, "_disk", side_effect=lambda path: 2 if on_usb(path) else 1),
+            mock.patch.object(storage.shutil, "disk_usage", side_effect=lambda path: mock.Mock(free=50 if on_usb(path) else 10**9)),
+        ):
+            with self.assertRaisesRegex(StorageError, "空き容量"):
+                storage.validate(far, now)
+        with mock.patch.object(storage.shutil, "disk_usage", return_value=mock.Mock(free=0)):
+            # 同じディスクの中なら名前を変えるだけなので、空きがなくても移せる
+            self.assertEqual(storage.validate(near, now).input, self.root / "new-in")
+
     def test_unchanged_folders_may_contain_files(self):
         now = storage.current()
         now.input.mkdir()
