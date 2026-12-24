@@ -149,6 +149,11 @@ def _nearest_existing(path: Path) -> Path:
     return path
 
 
+def _disk(path: Path) -> int:
+    """path を置く（まだなければ、作ったときに置かれる）ディスクの番号。"""
+    return _nearest_existing(path).stat().st_dev
+
+
 def validate(new: dict[str, str], now: Storage) -> Storage:
     """画面で入力した保存先を確かめる。使えなければ StorageError。"""
     folders: dict[str, Path] = {}
@@ -174,7 +179,9 @@ def validate(new: dict[str, str], now: Storage) -> Storage:
         raise StorageError("アプリの部品のフォルダ（_internal）の中には置けません。別のフォルダを選んでください")
 
     old = now.folders()
-    needed = 0
+    # 移す先のディスクごとの、要る大きさと、空きを調べる場所
+    needed: dict[int, int] = {}
+    disks: dict[int, Path] = {}
     for key, path in folders.items():
         if path == old[key]:
             continue
@@ -194,11 +201,15 @@ def validate(new: dict[str, str], now: Storage) -> Storage:
         parent = _nearest_existing(path)
         if not os.access(parent, os.W_OK):
             raise StorageError(f"{label}の保存先「{path}」には書き込めません。書き込めるフォルダを選んでください")
-        needed += usage(old[key])["bytes"]
+        # 同じディスクの中で移すときは、名前を変えるだけなので空きは要らない
+        disk = _disk(path)
+        if disk != _disk(old[key]):
+            needed[disk] = needed.get(disk, 0) + usage(old[key])["bytes"]
+            disks[disk] = parent
 
-    target = _nearest_existing(next(iter(folders.values())))
-    if needed and shutil.disk_usage(target).free < needed:
-        raise StorageError("移す先の空き容量が足りません。空きのある場所を選んでください")
+    for disk, size in needed.items():
+        if shutil.disk_usage(disks[disk]).free < size:
+            raise StorageError("移す先の空き容量が足りません。空きのある場所を選んでください")
     return Storage(**folders)
 
 
