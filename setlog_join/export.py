@@ -31,10 +31,15 @@ def export_panel_clip(
     encoder_args は libx264 に渡す画質や速度の指定 (例: `-crf 30`)。省略すると ffmpeg の既定値を使う。
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    # 区間の端はフレームの時刻ちょうどなので、時刻を丸めると先頭が欠けたり、次のクリップの先頭が末尾に混ざったりする。
+    # 前後のフレームとの間の時刻で切り、丸めても入るフレームが変わらないようにする
+    margin = 0.25 / info.fps
+    start = max(0.0, clip.start - margin)
     ffmpeg.run(
         "-y",
-        "-ss", f"{clip.start:.3f}", "-t", f"{clip.duration:.3f}", "-i", str(info.path),
-        "-vf", ",".join([panel.crop_filter, *filters]), "-an",
+        "-ss", f"{start:.6f}", "-t", f"{clip.end - margin - start:.6f}", "-i", str(info.path),
+        # ずらした分だけ最初のフレームが遅れないよう、時刻を 0 から始める
+        "-vf", ",".join([panel.crop_filter, "setpts=PTS-STARTPTS", *filters]), "-an",
         "-c:v", "libx264", *encoder_args, "-pix_fmt", "yuv420p",
         # スマホで全体を読み込む前に再生を始められるよう、目次 (moov) を先頭に置く
         "-movflags", "+faststart",
