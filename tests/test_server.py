@@ -255,7 +255,8 @@ class JobsApiTest(ServerTestCase):
         self.free = 10**12
 
         def runner(segments, speed, out, quality, progress):
-            out.write_bytes(b"0123456789" * 100)
+            # 選んだパネルの数で、中身が変わる
+            out.write_bytes(b"0123456789" * 100 + bytes([len(segments)]))
             progress(1.0)
 
         self.jobs = JobManager(self.workspace, self.data_dir / "previews", self.data_dir / "output", runner,
@@ -283,12 +284,23 @@ class JobsApiTest(ServerTestCase):
         self.assertEqual(preview.content, b"0123456789")
 
     def test_export_then_download_it_as_an_attachment(self):
-        self.assertEqual(self.client.get("/download/output").status_code, 404)
+        self.assertEqual(self.client.get("/download/output/nope").status_code, 404)
         job = self.wait(self.client.post("/api/export").json())
         response = self.client.get(job["url"])
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.headers["content-disposition"].startswith("attachment;"))
         self.assertIn("omoide-", response.headers["content-disposition"])
+
+    def test_download_returns_the_video_made_from_the_current_selection(self):
+        everything = self.wait(self.client.post("/api/export").json())
+        self.client.patch("/api/clips/setlog/001-3", json={"selected": False})
+        fewer = self.wait(self.client.post("/api/export").json())
+        # 選択を元に戻すと、前に作った完成版を使い回す。最後に作ったものではなく、その完成版を返す
+        self.client.patch("/api/clips/setlog/001-3", json={"selected": True})
+        again = self.wait(self.client.post("/api/export").json())
+        self.assertEqual(self.client.get(again["url"]).content[-1], 3)
+        self.assertEqual(self.client.get(fewer["url"]).content[-1], 2)
+        self.assertEqual(everything["id"], again["id"])
 
     def test_download_uses_the_chosen_name(self):
         job = self.wait(self.client.post("/api/export").json())

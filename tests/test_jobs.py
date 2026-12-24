@@ -81,7 +81,7 @@ class JobManagerTest(unittest.TestCase):
         job = _wait(self.jobs.start("export"))
         self.assertEqual(job.path.parent, self.tmp / "output")
         self.assertEqual(self.runner.calls[0][2], FULL_QUALITY)
-        self.assertEqual(job.to_json()["url"], "/download/output")
+        self.assertEqual(job.to_json()["url"], f"/download/output/{job.id}")
 
     def test_reuses_the_job_while_selection_and_speed_are_unchanged(self):
         first = self.jobs.start("preview")
@@ -103,6 +103,15 @@ class JobManagerTest(unittest.TestCase):
         self.assertEqual(self.runner.calls[2][0], 2)
         # 古いプレビューは消し、最新だけを残す
         self.assertEqual([p.name for p in (self.tmp / "previews").glob("*.mp4")], [third.path.name])
+
+    def test_makes_a_new_video_when_the_file_was_replaced_under_the_same_name(self):
+        # 動画を消し、同じ名前で長さの並びも同じ別の動画を取り込んだとき
+        self.runner.release()
+        first = _wait(self.jobs.start("export"))
+        (self.tmp / "sep.mov").write_bytes(b"another video")
+        second = _wait(self.jobs.start("export"))
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual(len(self.runner.calls), 2)
 
     def test_failure_is_reported_and_can_be_retried(self):
         failing = FakeRunner(fail=True)
