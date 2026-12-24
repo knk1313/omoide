@@ -1,4 +1,5 @@
 import socket
+import sys
 import unittest
 from unittest import mock
 
@@ -42,10 +43,27 @@ class ResolveHostTest(unittest.TestCase):
 class PortAvailableTest(unittest.TestCase):
     def test_detects_port_in_use(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            # uvicorn と同じ設定で待ち受けていても、使用中と分かる
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", 0))
             sock.listen()
             port = sock.getsockname()[1]
             self.assertFalse(network.port_available("127.0.0.1", port))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows では、閉じた接続が残っていても待ち受けられる")
+    def test_port_is_available_right_after_the_server_closed_its_connections(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+            # uvicorn と同じ設定で待ち受ける
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            port = server.getsockname()[1]
+            with socket.create_connection(("127.0.0.1", port)) as client:
+                accepted, _ = server.accept()
+                # サーバーから先に閉じると、サーバーのポートに TIME_WAIT が残る（共有を止めたときと同じ）
+                accepted.close()
+                self.assertEqual(client.recv(1), b"")
+        self.assertTrue(network.port_available("127.0.0.1", port))
 
 
 if __name__ == "__main__":
