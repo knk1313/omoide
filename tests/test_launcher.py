@@ -75,6 +75,11 @@ class GuardTest(LauncherTestCase):
         self.assertIn(COOKIE, self.client.cookies)
         self.assertEqual(self.client.get("/launcher/api/status").status_code, 200)
 
+    def test_non_ascii_token_and_cookie_are_treated_as_wrong(self):
+        self.assertEqual(self.client.get("/launcher/t/合言葉").status_code, 404)
+        cookie = {"cookie": f"{COOKIE}=é".encode("latin-1")}
+        self.assertEqual(self.client.get("/launcher/api/status", headers=cookie).status_code, 403)
+
     def test_rejects_other_host_names(self):
         # DNS リバインディング: 別の名前で 127.0.0.1 に届いた要求は受けない
         self.enter()

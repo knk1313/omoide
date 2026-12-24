@@ -79,6 +79,14 @@ class GateTest(ServerTestCase):
         self.assertEqual(self.client.get("/p/wrong").status_code, 404)
         self.assertNotIn(GATE_COOKIE, self.client.cookies)
 
+    def test_non_ascii_token_and_cookies_are_treated_as_wrong(self):
+        self.assertEqual(self.client.get("/p/共有").status_code, 404)
+        cookie = {"cookie": f"{GATE_COOKIE}=é".encode("latin-1")}
+        self.assertEqual(self.client.get("/", headers=cookie).status_code, 404)
+        self.login()
+        cookie = {"cookie": f"{GATE_COOKIE}={self.auth.token}; {SESSION_COOKIE}=é".encode("latin-1")}
+        self.assertEqual(TestClient(self.client.app).get("/api/health", headers=cookie).status_code, 401)
+
     def test_share_url_sets_a_strict_http_only_cookie_and_redirects(self):
         response = self.client.get(f"/p/{self.auth.token}")
         self.assertEqual(response.status_code, 303)

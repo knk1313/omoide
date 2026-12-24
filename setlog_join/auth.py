@@ -18,6 +18,15 @@ LOCKOUT_SECONDS = 30.0
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 
+def same_secret(given: str, secret: str) -> bool:
+    """届いた文字列が秘密の値と同じかを、かかる時間から値を推測されない比べ方で見る。
+
+    compare_digest は、文字列のままだと ASCII 以外の文字で TypeError になる。どんな文字が届いても「違う」と返せるよう、
+    バイト列にして比べる。
+    """
+    return secrets.compare_digest(given.encode("utf-8", "surrogatepass"), secret.encode())
+
+
 class LoginLocked(Exception):
     def __init__(self, retry_after: float):
         super().__init__(f"{retry_after:.0f}秒後に再試行してください")
@@ -47,7 +56,7 @@ class ShareAuth:
         return max(0.0, self.expires_at - self._clock())
 
     def token_matches(self, value: str | None) -> bool:
-        return value is not None and secrets.compare_digest(value, self.token)
+        return value is not None and same_secret(value, self.token)
 
     def login(self, password: str) -> str:
         """パスワードが合えば新しいセッション ID を返し、違えば ValueError。続けて失敗すると LoginLocked。"""
@@ -69,7 +78,7 @@ class ShareAuth:
     def session_valid(self, session: str | None) -> bool:
         if session is None or self.expired:
             return False
-        return any(secrets.compare_digest(session, s) for s in self._sessions)
+        return any(same_secret(session, s) for s in self._sessions)
 
     def logout(self, session: str | None) -> None:
         self._sessions.discard(session)
