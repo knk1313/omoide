@@ -3,7 +3,7 @@
 import sys
 import traceback
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -358,6 +358,8 @@ def _find(workspace: Workspace, panel_id: str) -> PanelEntry:
 
 def _clip_json(workspace: Workspace, entry: PanelEntry) -> dict:
     clip = entry.clip
+    # 入力フォルダに直接置いた動画の名前には、URL で特別な意味を持つ文字（#・?・%）が入ることがある
+    path = quote(entry.id)
     return {
         "id": entry.id,
         "video": entry.ref.video,
@@ -370,8 +372,8 @@ def _clip_json(workspace: Workspace, entry: PanelEntry) -> dict:
         "start": round(clip.start, 3),
         "duration": round(clip.duration, 3),
         "selected": workspace.is_selected(entry),
-        "thumbnail_url": f"/media/thumbnails/{entry.id}",
-        "video_url": f"/media/clips/{entry.id}",
+        "thumbnail_url": f"/media/thumbnails/{path}",
+        "video_url": f"/media/clips/{path}",
     }
 
 
