@@ -24,6 +24,14 @@ class ShareAuthTest(unittest.TestCase):
         self.assertFalse(self.auth.token_matches("wrong"))
         self.assertFalse(self.auth.token_matches(None))
 
+    def test_non_ascii_values_are_just_wrong(self):
+        # 文字列のまま compare_digest に渡すと TypeError になり、画面ではサーバーのエラーになる
+        self.auth.login("correct horse")
+        for value in ("共有", "é", "\ud800"):
+            with self.subTest(value=ascii(value)):
+                self.assertFalse(self.auth.token_matches(value))
+                self.assertFalse(self.auth.session_valid(value))
+
     def test_does_not_keep_the_password_in_plain_text(self):
         self.assertNotIn("correct horse", repr(vars(self.auth)))
 

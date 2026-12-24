@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from . import runtime
-from .auth import MAX_PASSWORD_LENGTH
+from .auth import MAX_PASSWORD_LENGTH, same_secret
 from .server import WEB_DIST, _SinglePageFiles
 from .share import Share, ShareError, prepare
 from .storage import Storage
@@ -121,14 +121,14 @@ def create_launcher_app(controller: Controller, token: str, port: int, web_dir: 
         # 127.0.0.1 以外の名前で届いた要求（DNS リバインディング）は受けない
         if request.headers.get("host") not in allowed_hosts:
             return JSONResponse({"detail": "この画面は、omoideを起動したMacからだけ開けます"}, status_code=403)
-        if request.url.path.startswith("/launcher/api/") and not secrets.compare_digest(request.cookies.get(COOKIE, ""), token):
+        if request.url.path.startswith("/launcher/api/") and not same_secret(request.cookies.get(COOKIE, ""), token):
             return JSONResponse({"detail": "omoideを起動し直して、開いた画面から操作してください"}, status_code=403)
         return await call_next(request)
 
     @app.get("/launcher/t/{given}")
     def enter(given: str) -> Response:
         # 起動したときに開くURL。合言葉が合えば Cookie を付けて、画面へ移す
-        if not secrets.compare_digest(given, token):
+        if not same_secret(given, token):
             raise HTTPException(status_code=404)
         response = RedirectResponse("/launcher", status_code=303)
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict", path="/")
