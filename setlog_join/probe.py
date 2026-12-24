@@ -21,6 +21,15 @@ class VideoInfo:
 
 
 def probe(path: Path) -> VideoInfo:
+    """動画として読み取れなければ ValueError。"""
+    try:
+        return _probe(path)
+    # ffprobe が開けないファイルのほか、長さやフレームレートの情報がないファイルもある
+    except (subprocess.CalledProcessError, KeyError, ValueError, ZeroDivisionError) as e:
+        raise ValueError("動画として読み取れませんでした。壊れていないか、コピーの途中でないかを確かめてください") from e
+
+
+def _probe(path: Path) -> VideoInfo:
     result = subprocess.run(
         [
             tool("ffprobe"), "-v", "error",

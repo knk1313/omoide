@@ -1,5 +1,6 @@
 """スマホ向けの共有（serve）を始める・止める。ターミナルの serve と、Mac のブラウザーの「始める」画面（launcher.py）の両方から使う。"""
 
+import subprocess
 import sys
 import threading
 from collections.abc import Callable
@@ -55,6 +56,11 @@ class Share:
         self.server.should_exit = True
 
 
+def _skip(path: Path, reason: Exception) -> None:
+    """1 本読めなくても、ほかの動画で使えるように読み飛ばし、理由をターミナル（.app ではログのファイル）に残す。"""
+    print(f"{path.name} は読み飛ばします: {reason}", file=sys.stderr)
+
+
 def prepare(
     password: str, lifetime: float, store: Storage, folder: Path, host: str | None = None, port: int = 8080,
     report: Report = print,
@@ -78,14 +84,13 @@ def prepare(
     # スマホから動画を取り込めるので、入力フォルダが空でも始める
     folder.mkdir(parents=True, exist_ok=True)
     scans = []
-    for info in find_videos(folder):
+    for info in find_videos(folder, on_unreadable=_skip):
         try:
             scan = load_or_scan(info, store.cache)
-        except ValueError as e:
-            # 1 本読めなくても、ほかの動画で使えるようにする
-            print(f"{info.path.name} は読み飛ばします: {e}", file=sys.stderr)
+            ensure_thumbnails(scan, store.thumbnails)
+        except (ValueError, subprocess.CalledProcessError) as e:
+            _skip(info.path, e)
             continue
-        ensure_thumbnails(scan, store.thumbnails)
         scans.append(scan)
     panels = sum(s.candidate_count for s in scans)
     if not scans:
