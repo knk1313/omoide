@@ -45,6 +45,8 @@ WindowsとLinuxでは、一緒に開くコマンドプロンプト（Linuxはタ
 
 保存先は、スマホの画面の「設定」（右上の歯車）で変えられる。変えると、次に起動したときに今のファイルを新しい場所へ移す。同じ画面の「すべてのデータを消す」で、保存先の動画・完成版・作業用ファイルをまとめて消せる。
 
+外付けのディスクを保存先にしたときは、つないでからomoideを使う。そのディスクをもう使わないときは、omoideを終了して、設定のファイル`omoide-settings.json`を消すと、はじめの場所に戻る。このファイルは、Macでは`~/Library/Application Support/omoide`、Windows・Linuxでは`omoide`フォルダにある。
+
 Macで起動できないときや、エラーの詳しい原因を知りたいときは、ログのファイル（`~/Library/Logs/omoide/omoide.log`）を見る。
 
 zipには、FFmpeg（GPL版）が含まれる。ライセンスと入手先は、zipの中の`THIRD_PARTY_NOTICES.txt`に書いた。
