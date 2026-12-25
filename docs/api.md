@@ -58,12 +58,12 @@
   "start": 0.0,
   "duration": 2.0,
   "selected": true,
-  "thumbnail_url": "/media/thumbnails/20260919/001-2",
-  "video_url": "/media/clips/20260919/001-2"
+  "thumbnail_url": "/media/thumbnails/20260919/001-2?v=3f2a9c01",
+  "video_url": "/media/clips/20260919/001-2?v=3f2a9c01"
 }
 ```
 
-`thumbnail_url`と`video_url`は、動画名の日本語や記号をURLエンコードした形で返す。`start`と`duration`は、パネルの先頭と末尾の黒いフレームを除いた区間（秒）である。
+`thumbnail_url`と`video_url`は、動画名の日本語や記号をURLエンコードした形で返す。末尾の`v`は元の動画が変わると変わる値で、同じ名前の別の動画を取り込んだときに、ブラウザーに残った前の動画の絵が出ないようにする。`start`と`duration`は、パネルの先頭と末尾の黒いフレームを除いた区間（秒）である。
 
 ## 動画の配信
 
