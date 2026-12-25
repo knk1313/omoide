@@ -1,8 +1,13 @@
+import contextlib
+import errno
+import io
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from setlog_join.jobs import InsufficientSpace, JobManager, JobsBusy, NothingSelected
 from setlog_join.join import FULL_QUALITY, PREVIEW_QUALITY
@@ -136,6 +141,34 @@ class JobManagerTest(unittest.TestCase):
             self.jobs.start("export")
         self.assertIn("空き容量", str(ctx.exception))
         self.assertEqual(self.runner.calls, [])
+
+    def test_checks_the_disk_for_temporary_files_when_the_output_is_on_another_disk(self):
+        # 保存先は空きの多い外付けのディスク、途中のファイルを置く Mac 本体はほぼいっぱい
+        temporary = self.tmp / "temporary"
+        temporary.mkdir()
+        real_stat = Path.stat
+
+        def stat(path, **kwargs):
+            result = real_stat(path, **kwargs)
+            return mock.Mock(wraps=result, st_dev=-1, st_mode=result.st_mode) if path == temporary else result
+
+        jobs = JobManager(self.workspace, self.tmp / "previews", self.tmp / "output", self.runner,
+                          free_bytes=lambda path: 100_000_000 if path == temporary else 10**12)
+        self.addCleanup(jobs.shutdown)
+        with mock.patch("tempfile.gettempdir", return_value=str(temporary)), mock.patch.object(Path, "stat", stat):
+            with self.assertRaises(InsufficientSpace) as ctx:
+                jobs.start("export")
+        # 要るのは、6 秒分 (3MB) と余裕 (200MB)。足りない分を、少なく言わないよう切り上げて出す
+        self.assertIn("Mac本体のディスクの空き容量が足りません（あと0.2GB必要）", str(ctx.exception))
+        self.assertEqual(self.runner.calls, [])
+
+    def test_says_the_disk_is_full_when_it_fills_up_while_making_the_video(self):
+        full = subprocess.CalledProcessError(228, ["ffmpeg"], stderr=b"Error writing trailer: No space left on device")
+        for error in (full, OSError(errno.ENOSPC, "No space left on device")):
+            with self.subTest(error=type(error).__name__), contextlib.redirect_stderr(io.StringIO()):
+                job = _wait(self._manager(mock.Mock(side_effect=error)).start("export"))
+                self.assertEqual(job.status, "failed")
+                self.assertIn("空き容量が足りず", job.error)
 
     def test_clear_temporary_waits_for_running_jobs(self):
         job = self.jobs.start("preview")
