@@ -4,7 +4,6 @@
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 
@@ -28,10 +27,11 @@ class Clip:
         return self.end - self.start
 
 
-def read_small_frames(path: Path) -> np.ndarray:
-    """全フレームを縮小したグレースケール (n, SMALL_HEIGHT, SMALL_WIDTH) で返す。"""
+def read_small_frames(info: VideoInfo) -> np.ndarray:
+    """全フレームを縮小したグレースケール (n, SMALL_HEIGHT, SMALL_WIDTH) で返す。フレーム i の時刻は i / fps。"""
     return ffmpeg.gray_frames(
-        "-i", str(path), width=SMALL_WIDTH, height=SMALL_HEIGHT,
+        "-i", str(info.path), width=SMALL_WIDTH, height=SMALL_HEIGHT,
+        fps=None if info.even_frames else info.fps,
     )
 
 
@@ -69,4 +69,4 @@ def detect_clips(
 
 
 def split_video(info: VideoInfo) -> list[Clip]:
-    return detect_clips(frame_diffs(read_small_frames(info.path)), info.fps)
+    return detect_clips(frame_diffs(read_small_frames(info)), info.fps)

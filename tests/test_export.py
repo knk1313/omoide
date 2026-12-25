@@ -11,7 +11,7 @@ from setlog_join.ffmpeg import gray_frames
 from setlog_join.join import Segment, join_segments
 from setlog_join.panels import Panel
 from setlog_join.probe import probe
-from setlog_join.segments import Clip
+from setlog_join.segments import Clip, split_video
 
 PANEL = Panel(position=0, x=0, y=0, width=64, height=64)
 # 輝度で塗り分けた 3 つのクリップ
@@ -34,6 +34,23 @@ class ClipBoundaryTest(unittest.TestCase):
                     out = self.tmp / "clip.mp4"
                     export_panel_clip(info, self._clip(i, frames), PANEL, out)
                     self.assertEqual(self._levels(out), [level] * frames)
+
+    def test_clips_do_not_drift_when_the_video_has_dropped_frames(self):
+        # 15 枚に 1 枚が落ちた 30fps の動画。平均のフレームレート (28) で時刻を数えると、後ろのクリップほど境目がずれる
+        path = self.tmp / "dropped.mp4"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(self._video(60).path), "-vf", "select='not(eq(mod(n,15),7))'",
+             "-fps_mode", "passthrough", "-enc_time_base", "1:600", str(path)],
+            check=True,
+        )
+        info = probe(path)
+        clips = split_video(info)
+        self.assertEqual(len(clips), len(LEVELS))
+        for clip, level in zip(clips, LEVELS):
+            with self.subTest(clip=clip.index):
+                out = self.tmp / "clip.mp4"
+                export_panel_clip(info, clip, PANEL, out)
+                self.assertEqual(set(self._levels(out)), {level})
 
     def test_joined_video_has_no_frame_from_unselected_clips(self):
         info = self._video(62)
