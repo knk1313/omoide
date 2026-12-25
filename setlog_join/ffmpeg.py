@@ -7,8 +7,19 @@ import numpy as np
 from .runtime import tool
 
 
+class FfmpegError(subprocess.CalledProcessError):
+    """ffmpeg の失敗。ターミナルやログから原因が分かるよう、ffmpeg が出した理由も文字列に含める。"""
+
+    def __str__(self) -> str:
+        reason = (self.stderr or b"").decode("utf-8", errors="replace").strip()
+        return f"{super().__str__()}\n{reason}" if reason else super().__str__()
+
+
 def run(*args: str) -> bytes:
-    result = subprocess.run([tool("ffmpeg"), "-v", "error", *args], capture_output=True, check=True)
+    try:
+        result = subprocess.run([tool("ffmpeg"), "-v", "error", *args], capture_output=True, check=True)
+    except subprocess.CalledProcessError as e:
+        raise FfmpegError(e.returncode, e.cmd, e.output, e.stderr) from None
     return result.stdout
 
 
