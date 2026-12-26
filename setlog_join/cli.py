@@ -3,6 +3,7 @@ import getpass
 import os
 import shutil
 import sys
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -62,15 +63,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _run(["launch"])
         except Exception as e:
-            import traceback
-
             from . import macapp
 
             traceback.print_exc()
             macapp.alert("omoideを起動できませんでした", f"{e}\n\n詳しくは、ログのファイル（{runtime.log_path()}）に書きました。")
             return 1
     # うまく起動できなかったときは、すぐに窓を閉じない（理由を読めるように）
-    code = _run(["launch"])
+    try:
+        code = _run(["launch"])
+    except Exception as e:
+        traceback.print_exc()
+        code = _fail(f"\nomoideを起動できませんでした: {e}")
     if code != 0:
         try:
             input("\nEnter キーを押すと閉じます。")

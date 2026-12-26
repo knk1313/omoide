@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -87,6 +89,18 @@ class FrozenMainTest(unittest.TestCase):
         with mock.patch.object(cli, "_run", return_value=1), mock.patch("builtins.input") as wait:
             self.assertEqual(cli.main([]), 1)
         wait.assert_called_once()
+
+    def test_waits_before_closing_when_starting_raised_an_error(self):
+        # 保存先を移せないときなど。例外のまま終わると、窓がすぐに閉じて理由を読めない
+        with (
+            mock.patch.object(cli, "_run", side_effect=OSError("保存先を開けません")),
+            mock.patch("builtins.input") as wait,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(cli.main([]), 1)
+        wait.assert_called_once()
+        # 理由は、長いトレースバックの後の最後の行に出す
+        self.assertEqual(err.getvalue().splitlines()[-1], "omoideを起動できませんでした: 保存先を開けません")
 
     def test_app_bundle_reports_a_failure_in_a_dialog(self):
         # .app にはターミナルの窓がないので、Enter を待たずにダイアログで知らせる
