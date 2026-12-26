@@ -61,6 +61,18 @@ def _skip(path: Path, reason: Exception) -> None:
     print(f"{path.name} は読み飛ばします: {reason}", file=sys.stderr)
 
 
+def _open_folder(label: str, folder: Path) -> None:
+    """フォルダを使えるようにする。外付けのディスクを外しているときなど、使えなければ ShareError。"""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        next(folder.iterdir(), None)
+    except OSError as e:
+        print(f"{folder} を使えません: {e}", file=sys.stderr)
+        raise ShareError(
+            f"{label}の保存先「{folder}」を使えません。外付けのディスクに置いているときは、つないでから、もう一度始めてください"
+        ) from e
+
+
 def prepare(
     password: str, lifetime: float, store: Storage, folder: Path, host: str | None = None, port: int = 8080,
     report: Report = print,
@@ -82,7 +94,8 @@ def prepare(
         raise ShareError(f"ポート{port}は使用中です。ほかでomoideが動いていないか確かめてください")
 
     # スマホから動画を取り込めるので、入力フォルダが空でも始める
-    folder.mkdir(parents=True, exist_ok=True)
+    _open_folder("動画", folder)
+    _open_folder("作業用ファイル", store.work)
     scans = []
     for info in find_videos(folder, on_unreadable=_skip):
         try:

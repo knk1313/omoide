@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -35,6 +36,18 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(kwargs["storage"].input, folder)
         self.assertEqual(kwargs["storage"].output, store.output)
         self.assertEqual(kwargs["storage"].work, store.work)
+
+    def test_tells_which_folder_is_missing_when_its_disk_is_not_connected(self):
+        # 外したディスクの場所（/Volumes/SSD など）は作れない。親がファイルの場所で、同じ失敗を起こす
+        (self.root / "Volumes").touch()
+        missing = default_storage(self.root / "Volumes" / "SSD" / "omoide")
+        here = default_storage(self.root)
+        for label, store in (("動画", missing), ("作業用ファイル", replace(here, work=missing.work))):
+            with self.subTest(label=label), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(share.ShareError) as ctx:
+                    share.prepare("password", 60, store, store.input, host="127.0.0.1", report=lambda message: None)
+                self.assertIn(f"{label}の保存先「{self.root / 'Volumes' / 'SSD'}", str(ctx.exception))
+                self.assertIn("つないでから", str(ctx.exception))
 
     @unittest.skipIf(shutil.which("ffmpeg") is None, "ffmpeg が必要")
     def test_skips_unreadable_videos_and_shares_the_rest(self):
