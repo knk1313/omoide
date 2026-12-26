@@ -3,11 +3,15 @@
 生成中も API は普通に使え、画面は進み具合を GET /api/jobs/<ID> で取りに来る。
 """
 
+import errno
 import hashlib
 import json
+import math
 import secrets
 import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 from collections.abc import Callable, Sequence
@@ -27,10 +31,11 @@ OUTPUT_DIR = Path("output")
 
 # 空き容量の見積もりに使う 1 秒あたりのバイト数。実測 (1156x632 で約 160KB/秒) より多めに見る
 _BYTES_PER_SECOND = {"preview": 100_000, "export": 500_000}
-# 一時ファイルと書き出し先が並んで置かれるので 2 倍にし、さらに余裕を持たせる
+# 見積もりに足す余裕
 _SPACE_MARGIN = 200_000_000
 
 _FAILED_MESSAGE = "動画の生成に失敗しました。もう一度お試しください"
+_DISK_FULL_MESSAGE = "Macの空き容量が足りず、動画を作れませんでした。不要なファイルを削除してから、もう一度お試しください"
 
 
 class JobError(Exception):
@@ -139,12 +144,7 @@ class JobManager:
             directory = self._preview_dir if kind == "preview" else self._output_dir
             directory.mkdir(parents=True, exist_ok=True)
             seconds = sum(s.clip.duration for s in segments) / speed
-            needed = int(seconds * _BYTES_PER_SECOND[kind] * 2) + _SPACE_MARGIN
-            if self._free_bytes(directory) < needed:
-                raise InsufficientSpace(
-                    f"Macの空き容量が足りません（あと{needed / 1e9:.1f}GB必要）。"
-                    "不要なファイルを削除してから、もう一度お試しください"
-                )
+            self._check_space(directory, int(seconds * _BYTES_PER_SECOND[kind]))
 
             if kind == "preview":
                 path = directory / f"preview-{signature[:16]}.mp4"
@@ -154,6 +154,27 @@ class JobManager:
             self._jobs[job.id] = job
         self._executor.submit(self._run, job, segments, speed)
         return job
+
+    def _check_space(self, directory: Path, size: int) -> None:
+        """大きさ size の動画を directory に作れるだけの空きがなければ、InsufficientSpace。
+
+        途中のファイルは OS の一時フォルダに、同じくらいの大きさで置く (join.py)。保存先が外付けのディスクだと、
+        一時フォルダは別のディスク (Mac 本体) になるので、ディスクごとに確かめる。
+        """
+        needed: dict[int, int] = {}
+        folders: dict[int, Path] = {}
+        for folder in (directory, Path(tempfile.gettempdir())):
+            disk = folder.stat().st_dev
+            needed[disk] = needed.get(disk, _SPACE_MARGIN) + size
+            folders.setdefault(disk, folder)
+        for disk, folder in folders.items():
+            lacking = needed[disk] - self._free_bytes(folder)
+            if lacking > 0:
+                place = "Mac" if len(folders) == 1 else "保存先のディスク" if folder == directory else "Mac本体のディスク"
+                raise InsufficientSpace(
+                    f"{place}の空き容量が足りません（あと{math.ceil(lacking / 1e8) / 10:.1f}GB必要）。"
+                    "不要なファイルを削除してから、もう一度お試しください"
+                )
 
     def _export_path(self, directory: Path) -> Path:
         """完成版のファイル名。同じ秒に別の完成版を作り始めたら番号を付け、上書きしない。"""
@@ -254,11 +275,11 @@ class JobManager:
         try:
             self._runner(segments, speed, tmp, quality=quality, progress=lambda done: setattr(job, "progress", done))
             tmp.replace(job.path)
-        except Exception:
+        except Exception as e:
             # 原因は Mac のターミナルに残し、画面には次に取る操作だけを返す
             traceback.print_exc(file=sys.stderr)
             tmp.unlink(missing_ok=True)
-            job.status, job.error = "failed", _FAILED_MESSAGE
+            job.status, job.error = "failed", _DISK_FULL_MESSAGE if _is_disk_full(e) else _FAILED_MESSAGE
             return
         job.progress, job.status = 1.0, "done"
         if job.kind == "preview":
@@ -269,6 +290,12 @@ class JobManager:
             for job in self._jobs.values():
                 if job.kind == "preview" and job is not keep and not job.active and job.path != keep.path:
                     job.path.unlink(missing_ok=True)
+
+
+def _is_disk_full(error: Exception) -> bool:
+    if isinstance(error, subprocess.CalledProcessError):
+        return b"No space left on device" in (error.stderr or b"")
+    return isinstance(error, OSError) and error.errno == errno.ENOSPC
 
 
 def _signature(kind: str, segments: list[Segment], speed: float) -> str:
