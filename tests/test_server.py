@@ -102,6 +102,21 @@ class GateTest(ServerTestCase):
         self.assertEqual(self.client.get("/assets/app.js").status_code, 200)
 
 
+    def test_browser_checks_for_a_new_screen_every_time(self):
+        self.open_share()
+        for path in ("/", "/clips", "/assets/app.js"):
+            with self.subTest(path=path):
+                first = self.client.get(path)
+                self.assertEqual(first.headers["cache-control"], "no-cache")
+                # 画面が変わっていなければ、中身は送り直さない
+                again = self.client.get(path, headers={"if-none-match": first.headers["etag"]})
+                self.assertEqual((again.status_code, again.headers["cache-control"]), (304, "no-cache"))
+        old = self.client.get("/").headers["etag"]
+        (self.web_dir / "index.html").write_text("<!doctype html><title>omoide 2</title>")
+        updated = self.client.get("/", headers={"if-none-match": old})
+        self.assertIn("omoide 2", updated.text)
+
+
 class LoginTest(ServerTestCase):
     def test_api_requires_login(self):
         self.open_share()

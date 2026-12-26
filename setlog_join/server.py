@@ -40,12 +40,16 @@ class _SinglePageFiles(StaticFiles):
 
     async def get_response(self, path: str, scope: Scope):
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         # StaticFiles が送出するのは Starlette の HTTPException (FastAPI のものはその子クラス)
         except StarletteHTTPException as e:
             if e.status_code != 404:
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+        # 指定が無いと、ブラウザーは確かめずに前の画面を使い続けることがある。omoide を新しい版にしたら
+        # すぐに新しい画面が出るよう、使う前に毎回確かめさせる。変わっていなければ 304 で済む
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class LoginRequest(BaseModel):
