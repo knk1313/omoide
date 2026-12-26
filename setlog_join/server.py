@@ -19,7 +19,7 @@ from .auth import MAX_PASSWORD_LENGTH, LoginLocked, ShareAuth
 from .jobs import Analyzer, InsufficientSpace, JobManager, JobsBusy, NothingSelected, analyze_video
 from .storage import Storage, StorageError
 from .uploads import UploadError, save_upload, upload_path
-from .workspace import DateConflict, PanelEntry, Workspace
+from .workspace import DateConflict, PanelEntry, Workspace, media_version
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
@@ -364,6 +364,11 @@ def _clip_json(workspace: Workspace, entry: PanelEntry) -> dict:
     clip = entry.clip
     # 入力フォルダに直接置いた動画の名前には、URL で特別な意味を持つ文字（#・?・%）が入ることがある
     path = quote(entry.id)
+    # 動画を消して同じ名前の別の動画を取り込んだとき、ブラウザーに残った前の動画の絵を見せないよう、URL を変える
+    try:
+        version = media_version(entry)
+    except OSError:
+        version = "missing"
     return {
         "id": entry.id,
         "video": entry.ref.video,
@@ -376,8 +381,8 @@ def _clip_json(workspace: Workspace, entry: PanelEntry) -> dict:
         "start": round(clip.start, 3),
         "duration": round(clip.duration, 3),
         "selected": workspace.is_selected(entry),
-        "thumbnail_url": f"/media/thumbnails/{path}",
-        "video_url": f"/media/clips/{path}",
+        "thumbnail_url": f"/media/thumbnails/{path}?v={version}",
+        "video_url": f"/media/clips/{path}?v={version}",
     }
 
 

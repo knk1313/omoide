@@ -208,11 +208,32 @@ class ClipsApiTest(ServerTestCase):
     def test_lists_clips_with_media_urls(self):
         clips = self.client.get("/api/clips").json()
         self.assertEqual([c["id"] for c in clips], ["setlog/001-1", "setlog/001-3", "setlog/002-2"])
+        thumbnail_url, video_url = clips[1].pop("thumbnail_url"), clips[1].pop("video_url")
+        self.assertRegex(thumbnail_url, r"^/media/thumbnails/setlog/001-3\?v=[0-9a-f]{8}$")
+        self.assertEqual(video_url, thumbnail_url.replace("/thumbnails/", "/clips/"))
         self.assertEqual(clips[1], {
             "id": "setlog/001-3", "video": "setlog", "clip": 1, "panel": 3, "label": "ユーザー3", "width": 640, "height": 360,
             "start": 0.0, "duration": 2.0, "selected": True,
-            "thumbnail_url": "/media/thumbnails/setlog/001-3", "video_url": "/media/clips/setlog/001-3",
         })
+
+    def test_media_urls_change_when_another_video_takes_the_same_name(self):
+        # URL が同じだと、ブラウザーに残った前の動画のサムネイルとクリップが出る
+        def urls() -> set[str]:
+            return {clip[key] for clip in self.client.get("/api/clips").json() for key in ("thumbnail_url", "video_url")}
+
+        before = urls()
+        self.assertEqual(urls(), before)
+        self.assertEqual(self.client.delete("/api/videos/setlog").status_code, 200)
+        video = self.data_dir / "setlog.mov"
+        video.write_bytes(b"another video")
+        self.workspace.add_scan(_scan(video))
+        after = urls()
+        self.assertEqual(len(after), len(before))
+        self.assertFalse(after & before)
+
+    def test_lists_clips_even_if_the_video_file_is_gone(self):
+        (self.data_dir / "setlog.mov").unlink()
+        self.assertEqual(len(self.client.get("/api/clips").json()), 3)
 
     def test_media_urls_work_for_names_with_url_symbols(self):
         video = self.data_dir / "旅行 #1 100%?.mov"

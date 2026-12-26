@@ -240,10 +240,15 @@ def metadata_date(scan: VideoScan) -> str | None:
     return created.astimezone().date().isoformat() if created else None
 
 
+def media_version(entry: PanelEntry) -> str:
+    """元の動画や解析ロジックが変わると変わる値。動画のファイルが無くなっていれば OSError。"""
+    stamp = json.dumps({**file_stamp(entry.scan.info), "cache": CACHE_VERSION}, sort_keys=True)
+    return hashlib.sha256(stamp.encode()).hexdigest()[:8]
+
+
 def _media_key(entry: PanelEntry) -> str:
     # 動画の差し替えや解析ロジックの変更で区間が変わったら、別のフォルダに作り直す
-    stamp = json.dumps({**file_stamp(entry.scan.info), "cache": CACHE_VERSION}, sort_keys=True)
-    return f"{video_key(entry.scan.info)}-{hashlib.sha256(stamp.encode()).hexdigest()[:8]}"
+    return f"{video_key(entry.scan.info)}-{media_version(entry)}"
 
 
 class DateConflict(ValueError):
