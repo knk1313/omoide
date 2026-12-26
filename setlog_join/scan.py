@@ -38,7 +38,7 @@ class VideoScan:
 
 def scan_video(info: VideoInfo) -> VideoScan:
     """カードを 3 段検出できなければ ValueError を送出する。"""
-    small_frames = read_small_frames(info.path)
+    small_frames = read_small_frames(info)
     clips = detect_clips(frame_diffs(small_frames), info.fps)
     frames = [read_gray_frame(info, (clip.start + clip.end) / 2) for clip in clips]
     # 空カードと中身のあるカードが混ざっても枠を拾えるよう、画素ごとの最大値で検出する
