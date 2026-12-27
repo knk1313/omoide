@@ -105,7 +105,7 @@ describe("ログインより前に進めないとき", () => {
         fakeServer({ "GET /api/health": { status: 410, body: { detail: "共有の期限が切れました" } } });
         renderApp("/login");
         expect(await screen.findByRole("heading", { name: "共有の期限が切れました" })).toBeInTheDocument();
-        expect(screen.getByText(/もう一度serveを起動/)).toBeInTheDocument();
+        expect(screen.getByText(/もう一度共有を始め/)).toBeInTheDocument();
     });
 
     it("ログインの途中で期限が切れたら、その案内に切り替える", async () => {

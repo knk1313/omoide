@@ -10,12 +10,12 @@ const MESSAGES: Record<Problem, Message> = {
     "no-share": {
         icon: QrCode,
         title: "QRコードを読み取ってください",
-        message: "Macのターミナルに表示されたQRコードを、このスマホのカメラで読み取ってください。",
+        message: "Macの画面に表示されたQRコードを、このスマホのカメラで読み取ってください。",
     },
     expired: {
         icon: Clock,
         title: "共有の期限が切れました",
-        message: "Macでもう一度serveを起動し、新しく表示されたQRコードを読み取ってください。",
+        message: "Macでもう一度共有を始め、新しく表示されたQRコードを読み取ってください。",
     },
     offline: {
         icon: WifiOff,
@@ -25,7 +25,7 @@ const MESSAGES: Record<Problem, Message> = {
         checks: [
             "スマホがMacと同じWi-Fiに接続しているか",
             "Macがスリープしていないか。スリープしていたら、Macを開いて起こす",
-            "Macのターミナルでserveが動いているか。終了していたら起動し直し、新しいQRコードを読み取る",
+            "Macでomoideの共有が続いているか。終わっていたら始め直し、新しいQRコードを読み取る",
         ],
     },
 };
