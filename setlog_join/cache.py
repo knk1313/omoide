@@ -14,7 +14,7 @@ from .segments import Clip
 
 CACHE_DIR = Path(".setlog-join/cache")
 # 境界検出・カード検出・空判定のロジックを変えたら上げる。古いキャッシュは使わなくなる
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 
 def load_or_scan(info: VideoInfo, cache_dir: Path = CACHE_DIR) -> VideoScan:
