@@ -26,7 +26,7 @@ export function LoadFailure({ message, onRetry }: { message: string; onRetry: ()
             type="error"
             live="assertive"
             title={message}
-            description="Macでserveが動いているか確かめてから、もう一度読み込んでください。"
+            description="Macでomoideの共有が続いているか確かめてから、もう一度読み込んでください。"
             actions={
                 <Button variant="outline" block onClick={onRetry}>
                     もう一度読み込む

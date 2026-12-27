@@ -17,4 +17,9 @@ describe("ShareProblem", () => {
         expect(screen.getByRole("heading", { name: "共有の期限が切れました" })).toBeInTheDocument();
         expect(screen.queryByRole("button")).not.toBeInTheDocument();
     });
+
+    it.each(["no-share", "expired", "offline"] as const)("%s の案内は、ターミナルを使わない単体アプリの人にも通じる言葉で書く", (status) => {
+        const { container } = render(<ShareProblem status={status} />);
+        expect(container).not.toHaveTextContent(/serve|ターミナル/);
+    });
 });

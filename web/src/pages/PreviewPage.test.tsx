@@ -149,7 +149,7 @@ describe("プレビュー・ダウンロード画面", () => {
         const checks = screen.getAllByRole("listitem").map((li) => li.textContent);
         expect(checks.join("\n")).toMatch(/同じWi-Fi/);
         expect(checks.join("\n")).toMatch(/スリープ/);
-        expect(checks.join("\n")).toMatch(/serveが動いているか/);
+        expect(checks.join("\n")).toMatch(/共有が続いているか/);
     });
 
     it("Wi-Fiが一瞬途切れただけなら、作業を止めずに取り直す", async () => {
