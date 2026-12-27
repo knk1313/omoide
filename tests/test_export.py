@@ -52,6 +52,31 @@ class ClipBoundaryTest(unittest.TestCase):
                 export_panel_clip(info, clip, PANEL, out)
                 self.assertEqual(set(self._levels(out)), {level})
 
+    def test_no_frame_leaks_from_the_next_clip_when_the_timing_is_uneven(self):
+        for name, options in {
+            # フレームの間隔が、最大 10 ミリ秒揺れる
+            "jitter": ["-vf", "settb=1/90000,setpts='PTS+0.01*random(1)/TB'"],
+            # 映像が、音声より 50 ミリ秒・0.3 秒遅れて始まる
+            "late-50ms": ["-f", "lavfi", "-t", "6", "-i", "sine", "-vf", "settb=1/90000,setpts='PTS+0.05/TB'"],
+            "late-300ms": ["-f", "lavfi", "-t", "6", "-i", "sine", "-vf", "settb=1/90000,setpts='PTS+0.3/TB'"],
+        }.items():
+            path = self.tmp / f"{name}.mp4"
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-i", str(self._video(60).path), *options,
+                 "-fps_mode", "passthrough", "-enc_time_base:v", "1:90000", "-video_track_timescale", "90000", str(path)],
+                check=True,
+            )
+            info = probe(path)
+            clips = split_video(info)
+            self.assertEqual(len(clips), len(LEVELS))
+            for clip, level in zip(clips, LEVELS):
+                with self.subTest(video=name, clip=clip.index):
+                    out = self.tmp / "clip.mp4"
+                    export_panel_clip(info, clip, PANEL, out)
+                    levels = self._levels(out)
+                    self.assertEqual(set(levels), {level})
+                    self.assertAlmostEqual(len(levels), 60, delta=1)
+
     def test_joined_video_has_no_frame_from_unselected_clips(self):
         info = self._video(62)
         out = self.tmp / "joined.mp4"
