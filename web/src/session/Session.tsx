@@ -17,7 +17,7 @@ type SessionValue = {
     /** ログインに成功したときに呼ぶ。 */
     loggedIn: () => void;
     /**
-     * API のエラーを渡すと、ログイン切れ・期限切れ・接続切れなら状態を切り替えて true を返す。
+     * API のエラーを渡すと、ログイン切れ・期限切れ・接続切れ・共有の始め直しなら状態を切り替えて true を返す。
      * true のときは画面の切り替えに任せ、呼び出し側でエラーを表示しなくてよい。
      */
     handleError: (error: unknown) => boolean;
@@ -31,11 +31,18 @@ export function useSession(): SessionValue {
     return value;
 }
 
+/**
+ * 今の共有の入場用の Cookie が無い端末に、サーバーがどのパスにも返す 404 の文言。Mac で共有を始め直すと、開いたままの画面にも返る。
+ * 消えた動画やパネルの 404 は、日本語の文言（「動画がありません」など）なので見分けられる。
+ */
+const GATE_CLOSED = "Not Found";
+
 function statusOf(error: unknown): SessionStatus | null {
     if (!(error instanceof ApiError)) return null;
     if (error.status === 0) return "offline";
     if (error.status === 401) return "login";
     if (error.status === 410) return "expired";
+    if (error.status === 404 && error.message === GATE_CLOSED) return "no-share";
     return null;
 }
 
@@ -48,8 +55,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             .then(() => active && setStatus("ready"))
             .catch((error: unknown) => {
                 if (!active) return;
-                // 入場用の Cookie が無いと、サーバーはどのパスにも 404 を返す。
-                // 404 で見分けるのはこの確認だけにする（API は存在しないパネルにも 404 を返すため）
+                // この確認は、入場用の Cookie があれば 404 にならないので、文言に関係なく見分けてよい
                 setStatus(error instanceof ApiError && error.status === 404 ? "no-share" : (statusOf(error) ?? "offline"));
             });
         return () => {

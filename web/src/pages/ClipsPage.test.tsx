@@ -57,6 +57,20 @@ describe("クリップ選択画面", () => {
         expect(server.calls.at(-1)).toEqual({ method: "PATCH", path: "/api/clips/sep/001-2", body: { selected: false } });
     });
 
+    it("Macで共有を始め直していたら、新しいQRコードを読み取るよう案内する", async () => {
+        const { user } = await openClips({ "PATCH /api/clips/sep/001-2": { status: 404, body: { detail: "Not Found" } } });
+        await user.click(tile("ユーザー2・クリップ1"));
+        expect(await screen.findByRole("heading", { name: "QRコードを読み取ってください" })).toBeInTheDocument();
+        expect(screen.queryByText("Not Found")).not.toBeInTheDocument();
+    });
+
+    it("パネルが消えていただけなら、画面を切り替えずに知らせる", async () => {
+        const { user } = await openClips({ "PATCH /api/clips/sep/001-2": { status: 404, body: { detail: "パネルがありません" } } });
+        await user.click(tile("ユーザー2・クリップ1"));
+        expect(await screen.findByText("パネルがありません")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "使うクリップを選ぶ" })).toBeInTheDocument();
+    });
+
     it("保存に失敗したら元に戻して知らせる", async () => {
         const { user } = await openClips({ "PATCH /api/clips/sep/002-3": { status: 500, body: { detail: "保存できませんでした" } } });
         await user.click(tile("ユーザー3・クリップ2"));
