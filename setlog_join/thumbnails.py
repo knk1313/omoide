@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import ffmpeg
 from .cache import file_stamp, video_key
+from .panels import Panel
 from .scan import VideoScan
 
 THUMBNAIL_DIR = Path(".setlog-join/thumbnails")
@@ -31,17 +32,29 @@ def ensure_thumbnails(scan: VideoScan, thumbnail_dir: Path = THUMBNAIL_DIR) -> P
 
     for scanned in scan.clips:
         middle = (scanned.clip.start + scanned.clip.end) / 2
-        for panel in scanned.filled:
-            out = video_dir / f"{scanned.clip.index:03d}-{panel.position + 1}.jpg"
-            if out.exists():
-                continue
-            ffmpeg.run(
-                "-y", "-ss", f"{middle:.3f}", "-i", str(scan.info.path), "-frames:v", "1",
-                "-vf", f"{panel.crop_filter},scale={THUMBNAIL_WIDTH}:-2",
-                "-q:v", "4", str(out),
-            )
+        missing = [
+            (panel, out) for panel in scanned.filled
+            if not (out := video_dir / f"{scanned.clip.index:03d}-{panel.position + 1}.jpg").exists()
+        ]
+        if missing:
+            _write_images(scan.info.path, middle, missing)
     stamp_path.write_text(json.dumps(stamp))
     return video_dir
+
+
+def _write_images(video: Path, seconds: float, targets: list[tuple[Panel, Path]]) -> None:
+    """動画の 1 フレームから、パネルごとの画像をまとめて作る。
+
+    目的のフレームまで動画を読み進める時間が大半なので、パネルごとに読み直さず、1 回で済ませる。
+    """
+    split = f"[0:v]split={len(targets)}" + "".join(f"[in{i}]" for i in range(len(targets)))
+    crops = [
+        f"[in{i}]{panel.crop_filter},scale={THUMBNAIL_WIDTH}:-2[out{i}]" for i, (panel, _) in enumerate(targets)
+    ]
+    outputs = []
+    for i, (_, out) in enumerate(targets):
+        outputs += ["-map", f"[out{i}]", "-frames:v", "1", "-q:v", "4", str(out)]
+    ffmpeg.run("-y", "-ss", f"{seconds:.3f}", "-i", str(video), "-filter_complex", ";".join([split, *crops]), *outputs)
 
 
 def _read_stamp(path: Path) -> dict | None:

@@ -38,6 +38,14 @@ class EnsureThumbnailsTest(unittest.TestCase):
         self.assertEqual(size, "640,360")
         self.assertColor(self._pixel(video_dir / "001-3.jpg"), COLORS[BLUE])
 
+    def test_reads_the_video_only_once_per_clip(self):
+        # 目的のフレームまで読み進める時間が大半なので、パネルの数だけ読み直すと、取り込みの待ち時間が延びる
+        with mock.patch.object(thumbnails.ffmpeg, "run", wraps=thumbnails.ffmpeg.run) as run:
+            video_dir = thumbnails.ensure_thumbnails(self._scan([[0, 1, 2], []]), self.thumbnail_dir)
+        self.assertEqual(run.call_count, 1)
+        for name, color in (("001-1.jpg", RED), ("001-2.jpg", GREEN), ("001-3.jpg", BLUE)):
+            self.assertColor(self._pixel(video_dir / name), COLORS[color])
+
     def test_skips_existing_images_while_video_is_unchanged(self):
         scan = self._scan([[0], [1]])
         thumbnails.ensure_thumbnails(scan, self.thumbnail_dir)
