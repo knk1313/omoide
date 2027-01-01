@@ -1,10 +1,13 @@
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from setlog_join.ffmpeg import gray_frames
+from setlog_join.export import export_panel_clip
+from setlog_join.ffmpeg import FfmpegError, gray_frames
 from setlog_join.join import PREVIEW_QUALITY, PanelRef, Quality, Segment, SelectionError, join_segments, resolve_segments
 from setlog_join.panels import Panel
 from setlog_join.probe import VideoInfo, probe
@@ -119,6 +122,40 @@ class JoinSegmentsTest(unittest.TestCase):
             frame = gray_frames("-i", str(out), "-frames:v", "1", width=480, height=262)[0]
         self.assertGreater(frame[:, -1].min(), 200)
         self.assertGreater(frame[-1, :].min(), 200)
+
+    def test_keeps_the_order_even_when_later_panels_finish_first(self):
+        colors = ["red", "green", "blue"]
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self._stacked(Path(tmp) / "colors.mp4", "640x360", colors)
+            panels = _panels()
+            segments = [Segment(src, Clip(1, 0.0, 1.0), panels[i]) for i in range(3)]
+
+            def slow_first(info, clip, panel, *args):
+                if panel is panels[0]:
+                    time.sleep(0.5)
+                export_panel_clip(info, clip, panel, *args)
+
+            out = Path(tmp) / "joined.mp4"
+            with patch("setlog_join.join.export_panel_clip", slow_first), patch("setlog_join.join._WORKERS", 3):
+                join_segments(segments, 1.0, out)
+            self.assertColor(self._pixel(out, 0.5, 320, 180), (255, 0, 0))
+            self.assertColor(self._pixel(out, 1.5, 320, 180), (0, 128, 0))
+            self.assertColor(self._pixel(out, 2.5, 320, 180), (0, 0, 255))
+
+    def test_stops_starting_panels_after_one_fails(self):
+        started = []
+
+        def fail(info, clip, panel, out_path, *args):
+            started.append(out_path.name)
+            time.sleep(0.02)
+            raise FfmpegError(1, ["ffmpeg"], b"", b"No space left on device")
+
+        segments = [Segment(_scan("sep", [[0]]).info, Clip(i + 1, i * 2.0, i * 2.0 + 2.0), _panels()[0]) for i in range(50)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch("setlog_join.join.export_panel_clip", fail), patch("setlog_join.join._WORKERS", 1):
+            with self.assertRaises(FfmpegError):
+                join_segments(segments, 1.0, Path(tmp) / "joined.mp4")
+        self.assertLess(len(started), 50)
 
     def test_rejects_unknown_speed(self):
         with self.assertRaises(ValueError):
