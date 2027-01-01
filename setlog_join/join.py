@@ -1,8 +1,10 @@
 """採用したパネルを人ごとにつなぎ、速度を変えて 1 本の動画にする。"""
 
+import os
 import re
 import tempfile
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +16,10 @@ from .scan import VideoScan
 from .segments import Clip
 
 SPEEDS = (0.5, 1.0, 1.5, 2.0)
+
+# 同時に変換するパネルの数。1 本が 2 秒ほどと短く、ffmpeg 1 つでは CPU を使い切れないので、並べて変換する。
+# ffmpeg は 1 つでも複数のコアを使うので、コアの数の半分までにし、多いコアでもメモリを使いすぎない数で止める
+_WORKERS = max(1, min(4, (os.cpu_count() or 1) // 2))
 
 _REF_PATTERN = re.compile(r"^(?P<video>.+)/(?P<clip>\d+)-(?P<panel>\d+)$")
 
@@ -90,7 +96,7 @@ def join_segments(
     segments: list[Segment], speed: float, out_path: Path,
     quality: Quality = FULL_QUALITY, progress: Callable[[float], None] | None = None,
 ) -> None:
-    """パネルを 1 本ずつ同じ形式に変換してから、再エンコードせずにつなぐ。
+    """パネルをそれぞれ同じ形式に変換してから、再エンコードせずにつなぐ。
 
     progress には、終わった割合 (0〜1) をパネルを 1 本変換するたびに渡す。
     """
@@ -123,14 +129,23 @@ def join_segments(
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        parts = []
-        for i, segment in enumerate(segments):
-            part = Path(tmp) / f"{i:05d}.mp4"
-            export_panel_clip(segment.info, segment.clip, segment.panel, part, filters_for(segment.panel), quality.encoder_args)
-            parts.append(part)
-            if progress is not None:
-                # 最後のつなぐ処理の分を残しておく
-                progress((i + 1) / (len(segments) + 1))
+        parts = [Path(tmp) / f"{i:05d}.mp4" for i in range(len(segments))]
+        with ThreadPoolExecutor(max_workers=_WORKERS, thread_name_prefix="omoide-panel") as executor:
+            tasks = [
+                executor.submit(export_panel_clip, segment.info, segment.clip, segment.panel, part,
+                                filters_for(segment.panel), quality.encoder_args)
+                for segment, part in zip(segments, parts)
+            ]
+            try:
+                for done, task in enumerate(as_completed(tasks), start=1):
+                    task.result()
+                    if progress is not None:
+                        # 最後のつなぐ処理の分を残しておく
+                        progress(done / (len(segments) + 1))
+            except BaseException:
+                # 1 本でも失敗したら動画は作れないので、まだ始めていない変換はしない
+                executor.shutdown(wait=False, cancel_futures=True)
+                raise
         concat_list = Path(tmp) / "concat.txt"
         concat_list.write_text("".join(f"file '{p.name}'\n" for p in parts))
         ffmpeg.run(
